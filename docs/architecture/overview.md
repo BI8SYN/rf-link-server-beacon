@@ -1,12 +1,12 @@
 ---
-last-reviewed: 2026-11-07
+last-reviewed: 2026-11-30
 ---
 # 系统架构
 
 ```text
 管理员 ──申请/授权──> 独立签名与身份服务（不在用户 Compose 中）
                          │ 用户身份密钥 / HSM
-用户 Docker 主机         │
+用户服务器         │
   Beacon ──HTTPS结构化请求─┘
     │ ← 公开证书与签名；本地复验
     └──APRS-IS STATION──> 其他终端（独立判定 Root 信任）
@@ -17,9 +17,11 @@ last-reviewed: 2026-11-07
 
 ## 初始化协调
 
-完整栈按教程分阶段初始化：setup申请 → 人工签发 → wait领取并验链 → sas-command生成身份字段 → 管理员写入.env → sas-init初始化公开根 → SAS healthy → EMQX启动。合法客户端验收后由管理员start启用广播。
+自动建服的 Docker Compose 和 Linux systemd 入口使用同一个 Beacon 状态机。Beacon 申请并等待人工签发，领取和复验身份后生成 SAS 配置。SAS 以已加载配置的哈希登记，EMQX 注入本次启动的认证回调路径。Beacon 验证无效 MQTT 凭据确实经 SAS 被拒绝后开放 MQTT 代理并启动广播。配置或启动标记变化会重新探测。
 
-sas-init只复制已审核的公开根并在首次创建配置时关闭SAS自动更新，不持有机器凭据或Docker socket。SAS通过显式CLI参数配置同一身份，持久卷独立于Beacon的data。EMQX从第一次启动即配置HTTP认证，SAS失败时拒绝连接；不依靠临时匿名开放安装。
+Linux 安装器校验发行包内的 Beacon 和固定版本的上游归档，使用独立账号运行 Beacon、SAS、EMQX。SAS 的 HTTP 服务、认证回调、Broker 和 Dashboard 使用回环监听，Beacon 监听公告中的 MQTT 端口。公开根由安装器部署；SAS 配置和只读就绪标记与 Beacon 身份数据分开。
+
+手工完整栈仍可通过原 Compose 初始化公开根并配置 SAS。EMQX 从第一次启动即配置 HTTP 认证。
 
 仅Beacon模式不写外部SAS，sas-command由宿主机脚本只读识别官方SAS容器元数据或原生SAS安装，显式选择后传给Go程序；仅生成对应full-stack/compose/docker/native代码。识别不到或不唯一时，终端选择，非交互明确失败。不把Docker访问能力交给容器。现有管理员必须备份、合并和应用配置，不自动替换已有SAS。
 
@@ -37,7 +39,7 @@ CRL 静态分发、证书审批、广播签名可分服务。若接入现有 fmo
 
 ## 两种部署场景
 
-仅保留new-server完全新建和coexist已有FMO。新建Docker使用完整EMQX/SAS栈；已有FMO保留原主身份和管理员，在原SAS的Mqtt.Clusters追加RF Link目标身份，共用原MQTT地址和端口，根及认证策略共享。
+仅保留new-server完全新建和coexist已有FMO。新建服务器使用独立完整栈；已有FMO保留原主身份和管理员，在原SAS的Mqtt.Clusters追加RF Link目标身份，共用原MQTT地址和端口，根及认证策略共享。
 
 sas-command在兼容模式识别原SAS部署，仅输出对应类型的配置步骤。tools/sas-config.py离线生成候选，只追加一个Cluster，保留原配置其他字段；拒绝UID/指纹冲突、端点不匹配、歧义键和已有输出文件，不自动应用。管理员备份、安装认可根、按需扩展非空AllowIssuerSn、检查差异后仅重启原SAS。证书轮换只更新对应Cluster指纹，不能用独立SAS导出配置覆盖原FMO配置。
 

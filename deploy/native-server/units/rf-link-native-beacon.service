@@ -1,0 +1,21 @@
+[Unit]
+Description=RF Link Beacon and authenticated MQTT entry
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=rf-link-native-beacon
+WorkingDirectory=/var/lib/rf-link-server/beacon
+ExecStart=/opt/rf-link-server/beacon native-stack run
+Restart=always
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/rf-link-server/beacon /var/lib/rf-link-server/exchange /var/lib/rf-link-server/dashboard
+
+[Install]
+WantedBy=multi-user.target

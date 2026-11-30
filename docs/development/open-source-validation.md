@@ -1,5 +1,5 @@
 ---
-last-reviewed: 2026-11-07
+last-reviewed: 2026-11-30
 ---
 # 开源首版验收
 
@@ -67,3 +67,10 @@ last-reviewed: 2026-11-07
 ## 2026-11-13 Docker 自动建服
 
 隔离 Compose 测试使用真实 SAS 1.0.6 和 EMQX 5.8.9、临时签名和认证证书，以及容器内的 Trust/CRL/APRS 模拟服务。覆盖待审核期间 MQTT 入口关闭、批准后同一申请自动领取、SAS 真实签名登录、无效凭据拒绝、首次 STATION 本地接收及 EMQX 重启后恢复认证。Go 测试额外覆盖启动代次切换和 SAS 配置变化时拒绝复用旧就绪结果。生产客户端发现及语音由管理员验收。
+
+## 2026-11-30 Linux 原生一键建服
+
+- 在独立 Ubuntu 24.04 LTS ARM64 虚拟机安装实际 EMQX 5.8.9、SAS 1.3.0 与 Beacon。验证了服务启动及开机启用、Dashboard 回环监听和生成密码登录、同版重跑保留密码、变更呼号在写入前被拒绝。
+- 使用回环 Trust、CRL、APRS 模拟服务和临时证书走完待审批、审批、认证探测、合成签名登录、无效凭据拒绝和本地 STATION 接收。核对 SAS、EMQX、认证回调及 Dashboard 均绑定回环地址。分别重启 SAS 和 EMQX，验证 MQTT 入口关闭并在认证探测通过后恢复。
+- 核验 amd64 和 arm64 的上游归档摘要，交叉构建两架构 Beacon，校验原生安装包与两份 Beacon 的 SHA-256；amd64 未执行 systemd 实装。
+- 本地 Go、Python、脚本和 Compose 配置检查通过。原 Docker 完整栈隔离回归通过。原生和 Docker 测试均使用隔离环境，无生产签发、生产发报或远程服务变更。真实设备登录、语音和 FAS 仍需部署者验收。

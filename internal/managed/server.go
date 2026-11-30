@@ -21,11 +21,19 @@ import (
 	"github.com/BI8SYN/rf-link-server-beacon/internal/config"
 )
 
-const (
-	dataDir      = "/data"
-	exchangeDir  = "/exchange"
-	passwordFile = "/dashboard/password"
-)
+type stackConfig struct {
+	data, exchange, password, settings string
+	mqtt, auth, broker, sasURL         string
+	boot, loaded, sasRoots, sasListen  string
+	passwordGroup                      int
+}
+
+var composeStack = stackConfig{
+	data: "/data", exchange: "/exchange", password: "/dashboard/password",
+	mqtt: ":1883", auth: ":8081", broker: "emqx:1883", sasURL: "http://sas:8080",
+	boot: "/brokerdata/beacon-boot", loaded: "/sasdata/beacon-loaded",
+	sasRoots: "/home/app/.sas/roots", sasListen: "0.0.0.0", passwordGroup: 1000,
+}
 
 func configFromEnv() (config.Simple, error) {
 	cfg := config.Simple{
@@ -67,7 +75,7 @@ func configFromEnv() (config.Simple, error) {
 	return cfg, cfg.Applicant.Validate()
 }
 
-func atomicWrite(path string, raw []byte, mode os.FileMode) error {
+func atomicWrite(path string, raw []byte, mode os.FileMode, group int) error {
 	dir := filepath.Dir(path)
 	f, e := os.CreateTemp(dir, ".managed-*")
 	if e != nil {
@@ -75,8 +83,8 @@ func atomicWrite(path string, raw []byte, mode os.FileMode) error {
 	}
 	defer os.Remove(f.Name())
 	defer f.Close()
-	if path == passwordFile {
-		if e = f.Chown(-1, 1000); e != nil {
+	if group >= 0 {
+		if e = f.Chown(-1, group); e != nil {
 			return e
 		}
 	}
@@ -112,7 +120,7 @@ type stackSAS struct {
 func (s *stackSAS) Configure(raw []byte) error {
 	if !bytes.Equal(raw, s.raw) {
 		s.Disable()
-		if e := atomicWrite(s.path, raw, 0644); e != nil {
+		if e := atomicWrite(s.path, raw, 0644, -1); e != nil {
 			return e
 		}
 		s.raw = raw
@@ -124,8 +132,10 @@ func (s *stackSAS) Configure(raw []byte) error {
 func (s *stackSAS) Ready() bool { return s.gate.allowed() }
 func (s *stackSAS) Disable()    { s.gate.setIdentity("") }
 
-func Status(out io.Writer) error {
-	raw, e := os.ReadFile(filepath.Join(dataDir, "progress.json"))
+func Status(out io.Writer) error { return stackStatus(composeStack, out) }
+
+func stackStatus(stack stackConfig, out io.Writer) error {
+	raw, e := os.ReadFile(filepath.Join(stack.data, "progress.json"))
 	if errors.Is(e, os.ErrNotExist) {
 		_, e = fmt.Fprintln(out, `{"phase":"starting"}`)
 		return e
@@ -137,8 +147,10 @@ func Status(out io.Writer) error {
 	return e
 }
 
-func Password(out io.Writer) error {
-	raw, e := os.ReadFile(passwordFile)
+func Password(out io.Writer) error { return stackPassword(composeStack, out) }
+
+func stackPassword(stack stackConfig, out io.Writer) error {
+	raw, e := os.ReadFile(stack.password)
 	if e != nil {
 		return e
 	}
@@ -146,8 +158,14 @@ func Password(out io.Writer) error {
 	return e
 }
 
-func Run(ctx context.Context, out io.Writer) (err error) {
-	progressPath := filepath.Join(dataDir, "progress.json")
+func Run(ctx context.Context, out io.Writer) error { return run(ctx, out, composeStack) }
+
+func run(ctx context.Context, out io.Writer, stack stackConfig) (err error) {
+	readSettings := configFromEnv
+	if stack.settings != "" {
+		readSettings = func() (config.Simple, error) { return nativeSettings(stack.settings) }
+	}
+	progressPath := filepath.Join(stack.data, "progress.json")
 	var last app.Progress
 	report := func(p app.Progress) error {
 		if p.UpdatedAt == 0 {
@@ -157,7 +175,7 @@ func Run(ctx context.Context, out io.Writer) (err error) {
 		if e != nil {
 			return e
 		}
-		if e = atomicWrite(progressPath, append(raw, '\n'), 0600); e != nil {
+		if e = atomicWrite(progressPath, append(raw, '\n'), 0600, -1); e != nil {
 			return e
 		}
 		if p.Phase != last.Phase || p.LastPublished != last.LastPublished || p.Reason != last.Reason || p.EnrollmentID != last.EnrollmentID {
@@ -175,13 +193,13 @@ func Run(ctx context.Context, out io.Writer) (err error) {
 			_ = report(last)
 		}
 	}()
-	cfgPath := filepath.Join(dataDir, "config.json")
+	cfgPath := filepath.Join(stack.data, "config.json")
 	if _, e := os.Stat(cfgPath); errors.Is(e, os.ErrNotExist) {
-		simple, e := configFromEnv()
+		simple, e := readSettings()
 		if e != nil {
 			return e
 		}
-		if e = config.Initialize(dataDir, simple); e != nil {
+		if e = config.Initialize(stack.data, simple); e != nil {
 			return e
 		}
 	} else if e != nil {
@@ -193,7 +211,7 @@ func Run(ctx context.Context, out io.Writer) (err error) {
 	}
 
 	if cfg.Signer.BaseURL == config.DefaultOrigin {
-		simple, e := configFromEnv()
+		simple, e := readSettings()
 		if e != nil {
 			return e
 		}
@@ -211,25 +229,29 @@ func Run(ctx context.Context, out io.Writer) (err error) {
 	}
 	defer svc.Close()
 
-	if _, e = os.Stat(passwordFile); errors.Is(e, os.ErrNotExist) {
+	if _, e = os.Stat(stack.password); errors.Is(e, os.ErrNotExist) {
 		var secret [24]byte
 		if _, e = rand.Read(secret[:]); e != nil {
 			return e
 		}
-		if e = atomicWrite(passwordFile, []byte(hex.EncodeToString(secret[:])+"\n"), 0640); e != nil {
+		if e = atomicWrite(stack.password, []byte(hex.EncodeToString(secret[:])+"\n"), 0640, stack.passwordGroup); e != nil {
 			return e
 		}
 	} else if e != nil {
 		return e
 	}
 
-	g := newGate("emqx:1883", "http://sas:8080", "/brokerdata/beacon-boot", "/sasdata/beacon-loaded")
-	mqtt, e := net.Listen("tcp", ":1883")
+	g := newGate(stack.broker, stack.sasURL, stack.boot, stack.loaded)
+	mqttAddr := stack.mqtt
+	if mqttAddr == "" {
+		mqttAddr = net.JoinHostPort("", strconv.FormatUint(cfg.Station.Port, 10))
+	}
+	mqtt, e := net.Listen("tcp", mqttAddr)
 	if e != nil {
 		return e
 	}
 	defer mqtt.Close()
-	auth, e := net.Listen("tcp", ":8081")
+	auth, e := net.Listen("tcp", stack.auth)
 	if e != nil {
 		return e
 	}
@@ -256,5 +278,5 @@ func Run(ctx context.Context, out io.Writer) (err error) {
 			}
 		}
 	}()
-	return svc.Manage(ctx, &stackSAS{gate: g, path: filepath.Join(exchangeDir, "sas.json")}, report)
+	return svc.Manage(ctx, &stackSAS{gate: g, path: filepath.Join(stack.exchange, "sas.json")}, report, stack.sasRoots, stack.sasListen)
 }

@@ -1,0 +1,15 @@
+{
+  "callsign": "YOURCALL",
+  "ssid": 15,
+  "grid": "OL15ic",
+  "country_code": "CN",
+  "server": {
+    "name": "RF Link",
+    "host": "mqtt.example.com",
+    "port": 1883
+  },
+  "applicant": {
+    "name": "负责人",
+    "email": "owner@example.com"
+  }
+}
