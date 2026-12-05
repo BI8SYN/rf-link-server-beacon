@@ -8,10 +8,12 @@
 
 | 目标 | 使用教程 | SAS和MQTT怎么处理 |
 |---|---|---|
-| 新建RF Link服务器 | [新建教程](docs/operations/full-server.md) | 新部署MQTT + RF Link SAS |
+| 新建 RF Link 服务器 | [Docker Compose](docs/operations/full-server.md) · [Linux 原生](docs/operations/full-server-native.md) | 新部署 EMQX、SAS 和 Beacon |
 | 已有FMO，信任并增加RF Link广播 | [已有FMO教程](docs/operations/coexist.md) | 保留原主身份，同SAS追加RF Link Cluster，共用原MQTT地址和端口 |
 
 **新建 Docker 服务器**下载发行版的 Compose 压缩包，填写 `.env`，执行 `docker compose up -d`。Beacon 自动申请、等待人工签发、领取身份、配置 SAS、检查 MQTT 认证和启动广播。进度用 `docker compose logs -f beacon` 或 `docker compose exec beacon /rf-link-server-beacon status` 查看。完整步骤见[一键部署教程](docs/operations/full-server.md)。
+
+**新建 Linux 原生服务器**使用 Ubuntu 24.04 LTS 的原生发行包，填写 JSON 后运行一次安装器。三个组件由 systemd 管理，申请、领取、认证探测和广播沿用自动建服流程。见[原生建服教程](docs/operations/full-server-native.md)。
 
 **已有 FMO**按[兼容教程](docs/operations/coexist.md)在原 SAS 追加身份。下方日常命令适用于现有独立 Beacon 部署。
 
@@ -42,7 +44,7 @@
 
 ## 其他部署方式
 
-支持无需Go的Linux amd64/arm64 systemd原生部署（自动下载GitHub Release并核验SHA-256），以及已有完整身份时的一行 Docker 部署，见[部署说明](docs/operations/deployment.md)。`deploy-docker` / `deploy-native` 会在身份就绪后自动广播，**不会自动配置 SAS**，新建服务器按完整服务器教程操作；已有FMO按兼容教程追加身份。
+支持无需Go的Linux amd64/arm64 systemd原生部署（自动下载GitHub Release并核验SHA-256），以及已有完整身份时的一行 Docker 部署，见[部署说明](docs/operations/deployment.md)。`deploy-docker` / `deploy-native` 会在身份就绪后自动广播，**仅安装 Beacon**，新建服务器按完整服务器教程操作；已有FMO按兼容教程追加身份。
 
 ## 证书、凭据与迁移
 

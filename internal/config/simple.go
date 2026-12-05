@@ -315,3 +315,45 @@ func ApplyManagedSettings(path string, requested Simple) error {
 	defer d.Close()
 	return d.Sync()
 }
+
+// LoadManagedSettings reads administrator input with only the fields used by
+// the managed stack. The installed service always uses the bundled RF Link root.
+func LoadManagedSettings(path string) (Simple, error) {
+	var input struct {
+		Callsign    string `json:"callsign"`
+		SSID        uint64 `json:"ssid,omitempty"`
+		Grid        string `json:"grid"`
+		Server      Server `json:"server"`
+		CountryCode string `json:"country_code,omitempty"`
+		Applicant   struct {
+			Name              string `json:"name"`
+			Email             string `json:"email"`
+			AuthorizationNote string `json:"authorizationNote,omitempty"`
+		} `json:"applicant"`
+	}
+	defaults := simpleDefaults()
+	input.SSID, input.Server.Port, input.CountryCode = defaults.SSID, defaults.Server.Port, defaults.CountryCode
+	input.Applicant.AuthorizationNote = DefaultAuthorizationNote
+	f, err := os.Open(path)
+	if err != nil {
+		return Simple{}, errors.New("cannot open native server settings")
+	}
+	defer f.Close()
+	raw, err := io.ReadAll(io.LimitReader(f, 65537))
+	if err != nil || len(raw) > 65536 || jsonx.Decode(raw, &input) != nil {
+		return Simple{}, errors.New("invalid native server settings JSON or fields")
+	}
+	simple := Simple{
+		Callsign: input.Callsign, SSID: input.SSID, Grid: input.Grid, Server: input.Server,
+		CountryCode: input.CountryCode, FilterKM: defaults.FilterKM,
+		Applicant: &Applicant{
+			Name: input.Applicant.Name, Email: input.Applicant.Email, AuthorizationNote: input.Applicant.AuthorizationNote,
+		},
+	}
+	dir, err := filepath.Abs(filepath.Dir(path))
+	if err != nil {
+		return simple, err
+	}
+	_, err = simple.expand(dir)
+	return simple, err
+}

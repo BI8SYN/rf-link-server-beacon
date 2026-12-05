@@ -24,6 +24,10 @@ jobs:
           done
           (cd dist && sha256sum rf-link-server-beacon_linux_* > SHA256SUMS)
           dist/rf-link-server-beacon_linux_amd64 version
+      - name: Package native installer
+        run: |
+          sh deploy/native-server/package.sh dist
+          (cd dist && sha256sum rf-link-server-native.zip >> SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: native-linux

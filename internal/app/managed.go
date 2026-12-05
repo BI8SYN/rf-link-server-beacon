@@ -30,7 +30,7 @@ type ManagedSAS interface {
 
 // Manage owns only a new, dedicated stack. Authorization is rechecked
 // periodically even when the next scheduled transmission is minutes away.
-func (s *Service) Manage(ctx context.Context, sas ManagedSAS, report func(Progress) error) error {
+func (s *Service) Manage(ctx context.Context, sas ManagedSAS, report func(Progress) error, sasRoots, sasListen string) error {
 	defer sas.Disable()
 	const refresh = 15 * time.Second
 	progress := Progress{EnrollmentID: s.state.EnrollmentID, LastPublished: s.state.LastPublished}
@@ -93,7 +93,7 @@ func (s *Service) Manage(ctx context.Context, sas ManagedSAS, report func(Progre
 			}
 		} else {
 			progress.UID = info.UID
-			raw, e := json.MarshalIndent(s.sasConfig(b, "/home/app/.sas/roots", "0.0.0.0"), "", "  ")
+			raw, e := json.MarshalIndent(s.sasConfig(b, sasRoots, sasListen), "", "  ")
 			if e != nil {
 				return e
 			}

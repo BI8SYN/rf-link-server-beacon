@@ -1,7 +1,9 @@
 ---
-last-reviewed: 2026-11-13
+last-reviewed: 2026-11-30
 ---
 # Docker 一键新建 RF Link 服务器
+
+Ubuntu 24.04 LTS 可使用 [Linux 原生一键建服](full-server-native.md)。
 
 准备 Docker 和 Compose v2，以及客户端可达的 MQTT 公网地址。在对应发行版下载并解压 `rf-link-server-compose.zip`。在解压目录复制样例并填写自己的资料。
 

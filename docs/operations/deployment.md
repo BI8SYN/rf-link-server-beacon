@@ -1,11 +1,11 @@
 ---
-last-reviewed: 2026-11-09
+last-reviewed: 2026-11-30
 ---
 # 部署、备份与迁移
 
 > 先选择[完全新建](full-server.md)或[已有FMO](coexist.md)。已有FMO在原SAS追加RF Link Cluster并安装认可根，保留主身份、端口及认证回调。
 
-新建MQTT / SAS见[完整服务器教程](full-server.md)，其他场景见[README](../../README.md)。所有命令在仓库目录执行；Docker方式需Compose v2。首次构建需下载固定 Go 镜像，运行镜像不含凭据或源码。
+新建 MQTT / SAS 见[Docker 完整服务器教程](full-server.md)或[Linux 原生完整服务器教程](full-server-native.md)，其他场景见[README](../../README.md)。所有命令在仓库目录执行；Docker方式需Compose v2。首次构建需下载固定 Go 镜像，运行镜像不含凭据或源码。
 
 ## 广播服务
 
@@ -17,7 +17,7 @@ Docker 数据默认 `./data`，可用 `BEACON_DATA_DIR=/绝对路径` 覆盖；�
 
 简单配置见 [样例](../../configs/beacon.example.json)，高级 JSON 见[高级样例](../../configs/beacon.advanced.example.json)。国家默认 CN，范围 5000 公里，统计 0/0，间隔固定 600 秒。配置只在启动时读取，修改后重启。
 
-## 原生 Linux systemd
+## 单独安装 Beacon 到 Linux systemd
 
 需 Linux、systemd、root、curl和系统CA证书，**无需安装Go或Docker**。自动识别amd64/arm64，从本仓库GitHub Releases下载二进制及SHA256SUMS，校验通过才安装；其他架构明确失败。GitHub Actions负责交叉编译并发布，不在用户机器编译。
 

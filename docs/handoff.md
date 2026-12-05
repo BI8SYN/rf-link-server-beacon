@@ -1,13 +1,13 @@
 ---
-last-reviewed: 2026-11-13
+last-reviewed: 2026-11-30
 ---
 # 开发交接
 
 先读 README → project-brief → spec → architecture → contracts → protocol。源码包含 config、identity、protocol、signer、aprs、app 和 cli；模块名与公开 GitHub 路径一致。
 
-已实现：自助申请、领取/续领凭据、链/CRL 验证、受限代签、CERT 重试快照、本地组包、Docker 单目录与 systemd 部署入口、SAS 配置代码（宿主机识别实际部署并按类型输出）、独立 EMQX/SAS 完整栈 Compose。
+已实现：自助申请、领取/续领凭据、链/CRL 验证、受限代签、CERT 重试快照、本地组包、Docker 单目录与 systemd 部署入口、SAS 配置代码（宿主机识别实际部署并按类型输出）、独立 EMQX/SAS 完整栈 Compose 和 Ubuntu 24.04 LTS 原生安装器。
 
-协议与实际广播已验证；完整栈验证范围单独记录在 [公开验收记录](development/open-source-validation.md)。不得将容器 healthy 等同合法设备认证、语音通信或官方设备发现兼容性通过。原生 systemd 仅做隔离检查，宿主机安装仍待测试。
+协议与实际广播已验证；完整栈验证范围单独记录在 [公开验收记录](development/open-source-validation.md)。不得将容器 healthy 等同合法设备认证、语音通信或官方设备发现兼容性通过。独立 Beacon 的旧原生安装器仍待真实 Linux 主机验收；新原生完整栈已验证 Ubuntu 24.04 ARM64 虚拟机安装。
 
 ## 后续验收
 
@@ -34,7 +34,7 @@ CI 使用临时密钥和回环服务，禁止生产申请、签名及 APRS 发�
 
 ## 两种部署场景
 
-仅保留new-server完全新建和coexist已有FMO。新建Docker使用完整EMQX/SAS栈；已有FMO保留原主身份和管理员，在原SAS的Mqtt.Clusters追加RF Link目标身份，共用原MQTT地址和端口，根及认证策略共享。
+仅保留new-server完全新建和coexist已有FMO。新建服务器使用独立完整栈；已有FMO保留原主身份和管理员，在原SAS的Mqtt.Clusters追加RF Link目标身份，共用原MQTT地址和端口，根及认证策略共享。
 
 sas-command在兼容模式识别原SAS部署，仅输出对应类型的配置步骤。tools/sas-config.py离线生成候选，只追加一个Cluster，保留原配置其他字段；拒绝UID/指纹冲突、端点不匹配、歧义键和已有输出文件，不自动应用。管理员备份、安装认可根、按需扩展非空AllowIssuerSn、检查差异后仅重启原SAS。证书轮换只更新对应Cluster指纹，不能用独立SAS导出配置覆盖原FMO配置。
 
@@ -42,4 +42,4 @@ sas-command在兼容模式识别原SAS部署，仅输出对应类型的配置步
 
 2026-11-09：deploy-native改为自动下载GitHub Release的Linux amd64/arm64二进制并验证SHA256SUMS，无需Go。CI交叉构建artifact，v* tag发布Release；BEACON_VERSION可固定版本。源码开发BEACON_NATIVE=1 setup仍可本地编译。
 
-新建 Docker 服务器使用 compose.managed.yaml 或发行版的部署压缩包。管理员填写 .env 后，Beacon 自动申请、领取、配置专用 SAS 并检查 MQTT 认证后开放入口和广播。日志与只读 status 记录进度。原生完整栈属于下一阶段。
+新建 Docker 服务器使用 compose.managed.yaml 或发行版的部署压缩包。管理员填写 .env 后，Beacon 自动申请、领取、配置专用 SAS 并检查 MQTT 认证后开放入口和广播。日志与只读 status 记录进度。Ubuntu 24.04 LTS 原生完整栈使用 rf-link-server-native.zip。三项服务及认证入口的实际验收范围见公开验收记录。

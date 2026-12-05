@@ -1,5 +1,5 @@
 ---
-last-reviewed: 2026-11-07
+last-reviewed: 2026-11-30
 ---
 # 产品需求
 
@@ -17,7 +17,7 @@ last-reviewed: 2026-11-07
 
 ### 新建RF Link服务器
 
-使用独立EMQX + RF Link SAS + Beacon。RF Link公开身份用于该SAS，公告端口与它认证的MQTT端口一致。支持Docker及Linux原生运行；完整栈Compose为新建服务器入口。
+使用独立EMQX + RF Link SAS + Beacon。RF Link公开身份用于该SAS，公告端口与它认证的MQTT端口一致。完整栈通过 Docker Compose 或 Ubuntu 24.04 LTS（amd64/arm64）原生安装器部署。原生方式自动安装和配置三项服务，并保留相同的身份审批和 MQTT 认证探测流程。
 
 ### 已有FMO：信任并添加RF Link广播
 
@@ -27,7 +27,7 @@ last-reviewed: 2026-11-07
 
 ### 操作流程与验收
 
-仅选择new-server或coexist，再识别SAS运行方式（Compose/Docker/原生）。首次流程为申请/等待 → 安装信任并配置身份 → 验证客户端 → doctor/start。只填写必要资料；UID、指纹等从已验证身份生成。转换及双SAS入口移除。
+仅选择new-server或coexist，再识别SAS运行方式（Compose/Docker/原生）。手工接入流程为申请/等待 → 安装信任并配置身份 → 验证客户端 → doctor/start。只填写必要资料；UID、指纹等从已验证身份生成。转换及双SAS入口移除。
 
 已有FMO验收覆盖：原FMO和RF Link通过相同端口合法登录、房间消息和语音；错误身份/匿名拒绝；现有ACL/FAS与权限正确；撤回新Cluster后原FMO继续使用。容器healthy或SAS配置加载不能代替合法客户端验收。
 
@@ -38,3 +38,7 @@ last-reviewed: 2026-11-07
 ## Docker 自动建服
 
 新建服务器只需填写 .env 并运行 Docker Compose。Beacon 自动提交可恢复的申请，等待人工签发和发布，领取并验证身份后配置 SAS。MQTT 入口在认证实际就绪后开放，随后自动广播。待审核时部署命令可退出，日志和只读 status 显示申请编号、当前步骤、失败原因与重试时间、最近及下次发报时间。EMQX Dashboard 初始密码首次自动生成并保存。
+
+## Linux 原生自动建服
+
+从同版发行包运行安装器，读取 JSON 服务器资料，校验上游组件和 Beacon 后部署到独立 systemd 服务。仅公开 Beacon 代理的 MQTT 监听，认证与管理端口在回环网卡；已安装的独立 SAS、EMQX 和 Beacon 配置不被接管。同版安装可重试并保留身份与数据。

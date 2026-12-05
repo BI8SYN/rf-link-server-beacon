@@ -10,6 +10,8 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -27,6 +29,23 @@ func TestComposeFixture(t *testing.T) {
 	if os.Getenv("BEACON_COMPOSE_TEST") != "1" {
 		t.Skip("requires isolated Compose volumes")
 	}
+	runStackFixture(t, composeStack, "/exchange/roots/fixture.json", 1883)
+}
+
+// TestNativeFixture uses the same disposable identity and loopback services
+// inside an isolated Linux host with the native units installed.
+func TestNativeFixture(t *testing.T) {
+	if os.Getenv("BEACON_NATIVE_TEST") != "1" {
+		t.Skip("requires an isolated native stack")
+	}
+	stack := nativeStack()
+	// The VM operator explicitly installs the synthetic root in the SAS state
+	// before approving the fixture. Production only seeds bundled public roots.
+	runStackFixture(t, stack, filepath.Join(stack.exchange, "test-root.json"), 31883)
+}
+
+func runStackFixture(t *testing.T, stack stackConfig, root string, port uint64) {
+	t.Helper()
 	const origin = "http://127.0.0.1:19080"
 	const id = "95b976da-d670-44ec-bb72-b876ad05f134"
 	const address = "voice.example.com"
@@ -37,7 +56,10 @@ func TestComposeFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile("/exchange/roots/fixture.json", raw, 0644); err != nil {
+	if err = os.WriteFile(root, raw, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Chmod(root, 0644); err != nil {
 		t.Fatal(err)
 	}
 	var cfg config.Config
@@ -47,13 +69,13 @@ func TestComposeFixture(t *testing.T) {
 	cfg.Label = "Synthetic test"
 	cfg.PurposeNote = "Isolated Compose validation"
 	cfg.Applicant = &config.Applicant{Name: "Test Owner", Email: "owner@example.com", AuthorizationNote: "Synthetic test"}
-	cfg.StateDir = "/data/state"
+	cfg.StateDir = filepath.Join(stack.data, "state")
 	cfg.Signer.BaseURL = origin
-	cfg.Signer.CredentialFile = "/data/credential"
+	cfg.Signer.CredentialFile = filepath.Join(stack.data, "credential")
 	cfg.Signer.AllowLoopbackHTTP = true
 	cfg.Trust.Roots = []string{f.RootPin}
 	cfg.Trust.CRLURLs = []string{origin + "/root", origin + "/inter"}
-	cfg.Station = protocol.Station{SSID: 15, Latitude: "2505.12N", Longitude: "10242.22E", SymbolTable: "/", SymbolCode: "I", CountryCode: "CN", Name: "Synthetic", Host: address, Port: 1883, FilterKM: 5000}
+	cfg.Station = protocol.Station{SSID: 15, Latitude: "2505.12N", Longitude: "10242.22E", SymbolTable: "/", SymbolCode: "I", CountryCode: "CN", Name: "Synthetic", Host: address, Port: port, FilterKM: 5000}
 	cfg.APRS.Host = "127.0.0.1"
 	cfg.APRS.Port = 19480
 	cfg.APRS.Interval = 600
@@ -61,7 +83,7 @@ func TestComposeFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile("/data/config.json", raw, 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(stack.data, "config.json"), raw, 0600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -82,8 +104,8 @@ func TestComposeFixture(t *testing.T) {
 			enc.Encode(f.IntermediateCRL)
 		case r.URL.Path == "/test/login":
 			fingerprint, _ := protocol.Decode64(cert.Fingerprint(), 32)
-			proof := protocol.Encode([]any{"FMO", uint64(4), "serverAuthorizerReqHttp", cert.UID, cert.Callsign, cert.UID, "super", address, uint64(1883), fingerprint, n, fingerprint})
-			payload, _ := json.Marshal(map[string]any{"certPackage": map[string]any{"intermediateCert": f.Bundle.Intermediate, "userCert": f.Bundle.User}, "targetCallsign": cert.Callsign, "targetUID": cert.UID, "role": "super", "targetUrl": address, "targetPort": 1883, "serverFingerprint": cert.Fingerprint(), "timestamp": n, "proof": map[string]string{"signature": protocol.B64(ed25519.Sign(f.UserKey, proof))}})
+			proof := protocol.Encode([]any{"FMO", uint64(4), "serverAuthorizerReqHttp", cert.UID, cert.Callsign, cert.UID, "super", address, port, fingerprint, n, fingerprint})
+			payload, _ := json.Marshal(map[string]any{"certPackage": map[string]any{"intermediateCert": f.Bundle.Intermediate, "userCert": f.Bundle.User}, "targetCallsign": cert.Callsign, "targetUID": cert.UID, "role": "super", "targetUrl": address, "targetPort": port, "serverFingerprint": cert.Fingerprint(), "timestamp": n, "proof": map[string]string{"signature": protocol.B64(ed25519.Sign(f.UserKey, proof))}})
 			enc.Encode(map[string]string{"username": cert.Callsign, "password": protocol.B64(payload)})
 		case r.URL.Path == "/api/v1/server-broadcast/enrollments" && r.Method == "POST":
 			var req signer.Enrollment
@@ -102,7 +124,7 @@ func TestComposeFixture(t *testing.T) {
 			enc.Encode(signer.Credential{RequestID: req.RequestID, EnrollmentID: enrollment, BroadcastID: id, ServerID: id, CredentialID: id, MachineToken: "fmb1." + id + ".AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", ExpiresAt: now + 3600, RetryUntil: n + 600})
 		case strings.HasPrefix(r.URL.Path, "/api/v1/server-broadcast/enrollments/"):
 			status := signer.Status{ServerID: id, EnrollmentID: enrollment, BroadcastID: id, State: "pending_review", PollAfter: 1}
-			if _, e := os.Stat("/data/test-approved"); e == nil {
+			if _, e := os.Stat(filepath.Join(stack.data, "test-approved")); e == nil {
 				fp := cert.Fingerprint()
 				status.Fingerprint = &fp
 				status.State = "ready"
@@ -157,19 +179,19 @@ func TestComposeFixture(t *testing.T) {
 				io.WriteString(c, "# logresp "+cert.Callsign+"-15 verified, server TEST\r\n")
 				line, _ := in.ReadString('\n')
 				if strings.Contains(line, "IFMO-V4,STATION,CERT:") {
-					os.WriteFile("/data/test-aprs", []byte(line), 0600)
+					os.WriteFile(filepath.Join(stack.data, "test-aprs"), []byte(line), 0600)
 				}
 			}()
 		}
 	}()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	if e := Run(ctx, os.Stdout); e != nil {
+	if e := run(ctx, os.Stdout, stack); e != nil {
 		t.Fatal(fmt.Errorf("managed stack: %w", e))
 	}
 }
 
-// TestComposeMQTTProbe is invoked inside the isolated Compose network.
+// TestComposeMQTTProbe is invoked inside the isolated stack.
 func TestComposeMQTTProbe(t *testing.T) {
 	expected, enabled := os.LookupEnv("BEACON_PROBE_EXPECT")
 	if !enabled {
@@ -188,7 +210,11 @@ func TestComposeMQTTProbe(t *testing.T) {
 		}
 		user, password = login["username"], login["password"]
 	}
-	c, e := net.DialTimeout("tcp", "127.0.0.1:1883", 2*time.Second)
+	port := uint64(1883)
+	if os.Getenv("BEACON_NATIVE_TEST") == "1" {
+		port = 31883
+	}
+	c, e := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", strconv.FormatUint(port, 10)), 2*time.Second)
 	if e != nil {
 		if expected == "closed" || expected == "blocked" {
 			return

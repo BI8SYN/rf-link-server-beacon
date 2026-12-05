@@ -1,0 +1,38 @@
+[Unit]
+Description=RF Link native EMQX broker
+Wants=rf-link-native-beacon.service
+After=rf-link-native-beacon.service
+StartLimitIntervalSec=0
+
+[Service]
+User=rf-link-native-emqx
+WorkingDirectory=/opt/rf-link-server/emqx
+Environment=HOME=/var/lib/rf-link-server/emqx
+Environment=EMQX_NODE__NAME=rf_link_emqx@127.0.0.1
+Environment="ERL_AFLAGS=-kernel inet_dist_use_interface {127,0,0,1}"
+Environment=EMQX_RPC__LISTEN_ADDRESS=127.0.0.1
+Environment=EMQX_RPC__SERVER_PORT=5370
+Environment=EMQX_LOG__TO=console
+Environment="EMQX_DASHBOARD__LISTENERS__HTTP__BIND=\"127.0.0.1:18083\""
+Environment=EMQX_DASHBOARD__LISTENERS__HTTPS__BIND=0
+Environment="EMQX_LISTENERS__TCP__DEFAULT__BIND=\"127.0.0.1:11883\""
+Environment=EMQX_LISTENERS__TCP__DEFAULT__ENABLE_AUTHN=quick_deny_anonymous
+Environment=EMQX_LISTENERS__SSL__DEFAULT__ENABLE=false
+Environment=EMQX_LISTENERS__WS__DEFAULT__ENABLE=false
+Environment=EMQX_LISTENERS__WSS__DEFAULT__ENABLE=false
+ExecStart=/opt/rf-link-server/run-emqx.sh
+ExecStopPost=/usr/bin/rm -f /var/lib/rf-link-server/broker-marker/boot
+Restart=on-failure
+RestartSec=3
+UMask=0022
+LimitNOFILE=262144
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/rf-link-server/emqx /var/lib/rf-link-server/emqx-log /var/lib/rf-link-server/broker-marker
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

@@ -21,8 +21,22 @@ jobs:
       - run: go test -race ./...
       - run: go vet ./...
       - run: go mod verify
-      - run: sh -n beacon.sh && sh -n deploy/native/download.sh && sh -n deploy/systemd/install.sh
+      - name: Check deployment scripts
+        run: |
+          for script in beacon.sh deploy/native/download.sh deploy/systemd/install.sh deploy/native-server/{install,package,run-emqx}.sh; do
+            sh -n "$script"
+          done
+          bash -n deploy/native-server/run-sas.sh
       - run: docker compose config --quiet
+      - name: Check managed Compose
+        run: docker compose -f compose.managed.yaml config --quiet
+        env:
+          BEACON_CALLSIGN: AB1CD
+          BEACON_GRID: OL15ic
+          BEACON_NAME: CI
+          BEACON_MQTT_HOST: mqtt.example.com
+          BEACON_OWNER: CI
+          BEACON_EMAIL: ci@example.com
       - run: docker compose -f compose.beacon.yaml config --quiet
       - run: docker compose -f compose.beacon.yaml -f compose.dev.yaml config --quiet
       - run: docker build -t beacon-check .
